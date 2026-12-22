@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Audio Visualiser</title>
 </head>
+
 <body>
     <input type="file" id="file" accept="audio/*">
     <button id="rave">or... start a rave!</button>
@@ -24,6 +26,73 @@
         let data; // frequency data
         let fileSource;
         let micStream;
+        let particles = [];
+        let bassHistory = [];
+        let rotationY = 0;
+        let shockwave = 0;
+
+        for (let i = 0; i < 150; i++) {
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos((Math.random() * 2) - 1);
+            const radius = 90 + Math.random() * 40;
+            particles.push({
+                baseX: radius * Math.sin(phi) * Math.cos(theta),
+                baseY: radius * Math.sin(phi) * Math.sin(theta),
+                baseZ: radius * Math.cos(phi),
+                freqIndex: i % 64
+            });
+        }
+
+        function draw() { // define a function called 'draw'
+            analyzer.getByteFrequencyData(data);
+
+            ctx.fillStyle = "rgba(10, 10, 18, 0.22)";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            let bassSum = 0;
+            for (let i = 0; i < 6; i++) bassSum += data[i];
+            const currentBass = bassSum / 6;
+
+            bassHistory.push(currentBass);
+            if (bassHistory.length > 30) bassHistory.shift();
+            const avgBass = bassHistory.reduce((a, b) => a + b, 0) / bassHistory.length;
+
+
+            if (currentBass > avgBass * 1.25 && currentBass > 140) {
+                shockwave = 1.6;
+            }
+            shockwave = Math.max(1, shockwave * 0.92)
+
+            rotationY += 0.005 + (currentBass / 255) * 0.03;
+
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const fov = 300;
+
+            particles.forEach((p, index) => {
+                const freqValue = data[p.freqIndex] / 255;
+                const expand = shockwave + freqValue * 0.8;
+
+                const x = p.baseX * expand;
+                const y = p.baseY * expand;
+                const z = p.baseZ * expand;
+
+                const rotX = x * Math.cos(rotationY) - z * Math.sin(rotationY);
+                const rotZ = z * Math.cos(rotationY) + x * Math.sin(rotationY);
+
+                const scale = fov / (fov + rotZ + 200);
+                const screenX = centerX + rotX * scale;
+                const screenY = centerY + y * scale;
+                const size = Math.max(1, (2 + freqValue * 6) * scale);
+
+                ctx.beginPath();
+                ctx.arc(screenX, screenY, size, 0, Math.PI * 2);
+                ctx.fillStyle = `hsl(${(index * 2.5 + rotationY * 50) % 360}, 90%, 60%)`;
+                ctx.fill();
+            });
+
+            requestAnimationFrame(draw);
+        }
 
         file.onchange = () => { // makes the function run whenever you upload a file
             if (!file.files.length) return; // only run if a file was selected
@@ -32,7 +101,7 @@
             audio.play();
         };
 
-        function initAudio () {
+        function initAudio() {
             if (!audioCtx) { // make sure everything is only initialized once
                 audioCtx = new AudioContext(); // if the browser-audio connection doesn't exist, create it!
                 analyzer = audioCtx.createAnalyser();
@@ -43,26 +112,6 @@
             }
             audioCtx.resume();
         };
-
-        function draw() { // define a function called 'draw'
-            analyzer.getByteFrequencyData(data);
-
-            ctx.clearRect(0, 0, canvas.width, canvas.height); // clear any other rectangles
-
-            const barWidth = canvas.width / data.length; // define a bar width
-
-            for (let i = 0; i < data.length; i++) { // loop through all frequencies in our data
-                const height = data[i];
-                ctx.fillStyle = `hsl(${i / data.length * 360 + 5}, 80%, 60%)`;
-                ctx.fillRect(
-                i * barWidth,
-                canvas.height - height,
-                barWidth - 1,
-                height
-                ); // create one bar!
-            }
-            requestAnimationFrame(draw);
-        } 
 
         rave.onclick = () => {
             stopMic();
@@ -86,7 +135,7 @@
             }
         };
 
-        function stopMic () {
+        function stopMic() {
             if (micStream) {
                 micStream.getTracks().forEach(track => track.stop());
                 micStream = null
@@ -102,7 +151,9 @@
                 fileSource.connect(analyzer);
                 analyzer.connect(audioCtx.destination);
             }
+
         }
     </script>
 </body>
+
 </html>
