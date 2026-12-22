@@ -5,13 +5,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Audio Visualiser</title>
+    <link rel="stylesheet" href="main.css">
 </head>
 
 <body>
-    <input type="file" id="file" accept="audio/*">
-    <button id="rave">or... start a rave!</button>
-    <button id="mic">or... use your voice!</button>
-    <audio id="audio" controls></audio>
+    <div class="controls">
+        <label for="file" class="file-btn">Upload audio</label>
+        <input type="file" id="file" accept="audio/*">
+        <button id="rave">or... start a rave!</button>
+        <button id="mic">or... use your voice!</button>
+        <audio id="audio" controls></audio>
+    </div>
+    
     <canvas id="canvas" width="800" height="300"></canvas>
 
     <script>
@@ -65,8 +70,8 @@
 
             rotationY += 0.005 + (currentBass / 255) * 0.03;
 
-            const centerX = canvas.width / 2;
-            const centerY = canvas.height / 2;
+            const centerX = window.innerWidth / 2;
+            const centerY = window.innerHeight / 2;
             const fov = 300;
 
             particles.forEach((p, index) => {
@@ -148,11 +153,36 @@
 
             if (!fileSource) {
                 fileSource = audioCtx.createMediaElementSource(audio);
-                fileSource.connect(analyzer);
+
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = "lowpass";
+                filter.frequency.value = 20000;
+
+                fileSource.connect(filter);
+                filter.connect(analyzer);
                 analyzer.connect(audioCtx.destination);
+
+                canvas.onmousemove = (e) => {
+                    const rect = canvas.getBoundingClientRect();
+                    const ratio = (e.clientX - rect.left) / rect.width;
+                    filter.frequency.value = 100 * Math.pow(200, ratio);
+                };
             }
 
+
         }
+
+        function resizeCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0,);
+        }
+
+        window.addEventListener("resize", resizeCanvas);
+        resizeCanvas();
     </script>
 </body>
 
